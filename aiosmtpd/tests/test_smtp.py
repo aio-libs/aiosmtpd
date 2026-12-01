@@ -1890,6 +1890,17 @@ class TestStrictASCII(_CommonMethods):
             )
         assert excinfo.value.args == S.S500_STRICT_ASCII
 
+    def test_data_rejected_resets_transaction(self, client):
+        self._ehlo(client)
+        assert client.docmd("MAIL FROM: <anne@example.com>") == S.S250_OK
+        assert client.docmd("RCPT TO: <bart@example.com>") == S.S250_OK
+        assert client.docmd("DATA") == S.S354_DATA_ENDWITH
+        client.send(b"Subject: A test\r\n\r\nTesting\xFF\r\n.\r\n")
+        assert client.getreply() == S.S500_STRICT_ASCII
+        # The rejected message must not leave its envelope behind: the next
+        # MAIL starts a new transaction instead of being refused as nested.
+        assert client.docmd("MAIL FROM: <cate@example.com>") == S.S250_OK
+
 
 class TestSleepingHandler(_CommonMethods):
     # What is the point here?

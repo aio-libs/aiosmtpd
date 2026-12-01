@@ -16,6 +16,10 @@ Fixed/Improved
   during verification, so authentication can succeed. The user database gained a
   ``salt`` column, so re-run ``make_user_db.py`` if you already have one.
   (Closes #475)
+* A message rejected with ``500 Error: strict ASCII mode`` now ends the mail
+  transaction. Previously the envelope was kept, so the next ``MAIL`` was
+  refused as nested and a following ``RCPT`` was added to the rejected
+  message's recipients.
 
 
 1.4.6 (2024-05-18)
