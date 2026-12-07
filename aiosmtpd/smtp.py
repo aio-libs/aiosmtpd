@@ -1515,6 +1515,7 @@ class SMTP(asyncio.StreamReaderProtocol):
                     # the server explicitly does not want to accept non-ascii,
                     # but the client ignores that and sends non-ascii anyway.
                     await self.push('500 Error: strict ASCII mode')
+                    self._set_post_data_state()
                     return
         else:
             content = original_content
