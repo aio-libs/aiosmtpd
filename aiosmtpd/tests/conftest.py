@@ -97,7 +97,13 @@ def get_available_port(host: Optional[str] = None) -> int:
         with ExitStack() as stack:
             try:
                 for family, type_, proto, _, sockaddr in addrinfos:
-                    sock = stack.enter_context(socket.socket(family, type_, proto))
+                    try:
+                        sock = socket.socket(family, type_, proto)
+                    except OSError:
+                        # Like asyncio's create_server(), skip a family the kernel
+                        # can't open, such as IPv6 on a host without it.
+                        continue
+                    stack.enter_context(sock)
                     if family == socket.AF_INET6:
                         # As asyncio's create_server() does
                         sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
@@ -106,6 +112,8 @@ def get_available_port(host: Optional[str] = None) -> int:
             except OSError as exc:
                 error = exc
                 continue
+            if not port:
+                raise RuntimeError(f"Cannot open a socket on any address of {host!r}")
             return port
     raise RuntimeError(
         f"Cannot find a port that is free on every address of {host!r}"
