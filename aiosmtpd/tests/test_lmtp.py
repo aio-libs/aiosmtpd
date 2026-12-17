@@ -13,7 +13,7 @@ from aiosmtpd.handlers import Sink
 from aiosmtpd.lmtp import LMTP
 from aiosmtpd.testing.statuscodes import SMTP_STATUS_CODES as S
 
-from .conftest import Global
+from .conftest import Global, get_available_port
 
 
 class LMTPController(Controller):
@@ -24,7 +24,7 @@ class LMTPController(Controller):
 
 @pytest.fixture(scope="module", autouse=True)
 def lmtp_controller() -> Generator[LMTPController, None, None]:
-    controller = LMTPController(Sink)
+    controller = LMTPController(Sink, port=get_available_port())
     controller.start()
     Global.set_addr_from(controller)
     #

@@ -67,6 +67,9 @@ in alphabetical order:
     In addition to explicitly-specified parameters, ``get_controller`` also
     fetches all ``*args`` and ``**kwargs`` parameters from :func:`controller_data` marker.
 
+    Unless ``port`` is given, either directly or through the marker's ``host_port``,
+    the controller gets a free port from :func:`get_available_port`.
+
 .. autofixture:: aiosmtpd.tests.conftest.get_handler
 
     :param class\_: The class of the handler to be instantiated.
@@ -103,6 +106,17 @@ in alphabetical order:
 
     Individual test modules may define their own module-specific fixtures;
     please refer to their respective docstrings for description / usage guide.
+
+
+Helpers
+-------
+
+.. function:: get_available_port(host=None)
+
+   Return a TCP port that is free on every address *host* resolves to.
+   *host* defaults to what :class:`~aiosmtpd.controller.Controller` binds when it
+   gets no hostname. The port is released before the function returns, so bind it
+   soon.
 
 
 Custom Data Types

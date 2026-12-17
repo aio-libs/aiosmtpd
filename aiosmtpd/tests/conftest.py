@@ -6,7 +6,7 @@ import inspect
 import socket
 import ssl
 import warnings
-from contextlib import suppress
+from contextlib import ExitStack, suppress
 from functools import wraps
 from smtplib import SMTP as SMTPClient
 from collections.abc import Iterator
@@ -16,7 +16,7 @@ import pytest
 import trustme
 from pytest_mock import MockFixture
 
-from aiosmtpd.controller import Controller
+from aiosmtpd.controller import Controller, get_localhost
 from aiosmtpd.handlers import Sink
 
 try:
@@ -33,6 +33,7 @@ __all__ = [
     "handler_data",
     "Global",
     "AUTOSTOP_DELAY",
+    "get_available_port",
 ]
 
 
@@ -72,6 +73,51 @@ class Global:
 # If less than 1.0, might cause intermittent error if test system
 # is too busy/overloaded.
 AUTOSTOP_DELAY = 1.5
+
+
+def get_available_port(host: Optional[str] = None) -> int:
+    """
+    Return a TCP port that the OS reports as free on every address of *host*.
+
+    *host* defaults to what :class:`Controller` binds when it gets no hostname.
+    Like the server, it binds each address *host* resolves to, since a port free
+    on ``::1`` can still be in use on ``127.0.0.1``. The port is released before
+    this returns, so bind it soon: another process could take it in between.
+    """
+    if host is None:
+        host = get_localhost()
+    addrinfos = set(
+        socket.getaddrinfo(
+            host or None, 0, type=socket.SOCK_STREAM, flags=socket.AI_PASSIVE
+        )
+    )
+    error: Optional[OSError] = None
+    for _ in range(10):
+        port = 0
+        with ExitStack() as stack:
+            try:
+                for family, type_, proto, _, sockaddr in addrinfos:
+                    try:
+                        sock = socket.socket(family, type_, proto)
+                    except OSError:
+                        # Like asyncio's create_server(), skip a family the kernel
+                        # can't open, such as IPv6 on a host without it.
+                        continue
+                    stack.enter_context(sock)
+                    if family == socket.AF_INET6:
+                        # As asyncio's create_server() does
+                        sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+                    sock.bind((sockaddr[0], port, *sockaddr[2:]))
+                    port = sock.getsockname()[1]
+            except OSError as exc:
+                error = exc
+                continue
+            if not port:
+                raise RuntimeError(f"Cannot open a socket on any address of {host!r}")
+            return port
+    raise RuntimeError(
+        f"Cannot find a port that is free on every address of {host!r}"
+    ) from error
 
 
 # endregion
@@ -141,11 +187,17 @@ def get_controller(request: pytest.FixtureRequest) -> Callable[..., Controller]:
                 f"Fixture '{request.fixturename}' needs controller_data to specify "
                 f"what class to use"
             )
+        has_host_port = "host_port" in markerdata
         ip_port: HostPort = markerdata.pop("host_port", HostPort())
         # server_kwargs takes precedence, so it's rightmost (PEP448)
         server_kwargs = {**markerdata, **server_kwargs}
         server_kwargs.setdefault("hostname", ip_port.host)
-        server_kwargs.setdefault("port", ip_port.port)
+        if "port" not in server_kwargs:
+            server_kwargs["port"] = (
+                ip_port.port
+                if has_host_port
+                else get_available_port(server_kwargs["hostname"])
+            )
         return class_(
             handler,
             **server_kwargs,
