@@ -160,6 +160,12 @@ class TestServer:
         server.command_size_limits["DATA"] = 1024
         assert server.max_command_size_limit == 1024
 
+    def test_command_size_limits_not_shared(self):
+        server1 = Server(Sink())
+        server2 = Server(Sink())
+        server1.command_size_limits["MAIL"] = 1024
+        assert server2.max_command_size_limit == 512
+
     def test_warn_authreq_notls(self):
         expectedre = (
             r"Requiring AUTH while not requiring TLS can lead to "
