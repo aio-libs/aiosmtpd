@@ -351,7 +351,8 @@ class SMTP(asyncio.StreamReaderProtocol):
         self.data_size_limit = data_size_limit
         self.enable_SMTPUTF8 = enable_SMTPUTF8
         self._decode_data = decode_data
-        self.command_size_limits.clear()
+        self.command_size_limits = collections.defaultdict(
+            lambda: self.command_size_limit)
         if hostname:
             self.hostname = hostname
         else:
@@ -852,14 +853,16 @@ class SMTP(asyncio.StreamReaderProtocol):
         self._set_rset_state()
         assert self.session is not None
         self.session.extended_smtp = True
+        mail_limit = self.command_size_limit
         if self.data_size_limit:
             response.append(f'250-SIZE {self.data_size_limit}')
-            self.command_size_limits['MAIL'] += 26
+            mail_limit += 26
         if not self._decode_data:
             response.append('250-8BITMIME')
         if self.enable_SMTPUTF8:
             response.append('250-SMTPUTF8')
-            self.command_size_limits['MAIL'] += 10
+            mail_limit += 10
+        self.command_size_limits['MAIL'] = mail_limit
         if self.tls_context and not self._tls_protocol:
             response.append('250-STARTTLS')
         if not self._auth_require_tls or self._tls_protocol:

@@ -573,6 +573,13 @@ class TestSMTP(_CommonMethods):
         self._ehlo(client, "example.com")
         self._ehlo(client, "example.org")
 
+    def test_ehlo_does_not_accumulate_mail_limit(self, plain_controller, client):
+        self._ehlo(client, "example.com")
+        first = plain_controller.smtpd.command_size_limits["MAIL"]
+        self._ehlo(client, "example.org")
+        second = plain_controller.smtpd.command_size_limits["MAIL"]
+        assert first == second == 512 + 26 + 10
+
     def test_ehlo_no_hostname(self, client):
         client.local_hostname = ""
         resp = client.ehlo("")

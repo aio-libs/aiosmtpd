@@ -17,6 +17,9 @@ Fixed/Improved
   during verification, so authentication can succeed. The user database gained a
   ``salt`` column, so re-run ``make_user_db.py`` if you already have one.
   (Closes #475)
+* ``command_size_limits`` is now per-``SMTP`` instance, and the EHLO bump to
+  the MAIL limit is applied from the base value instead of accumulating on
+  every EHLO. (Fixes #663)
 
 
 1.4.6 (2024-05-18)
