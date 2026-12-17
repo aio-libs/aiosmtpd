@@ -17,6 +17,8 @@ Fixed/Improved
   during verification, so authentication can succeed. The user database gained a
   ``salt`` column, so re-run ``make_user_db.py`` if you already have one.
   (Closes #475)
+* ``ProxyTLV`` now rejects SSL TLVs shorter than 5 bytes as malformed instead
+  of raising ``IndexError``. (Fixes #662)
 
 
 1.4.6 (2024-05-18)
