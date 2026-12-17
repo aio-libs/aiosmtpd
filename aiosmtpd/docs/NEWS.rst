@@ -12,6 +12,7 @@ Fixed/Improved
 
 * Dropped Python 3.8, PyPy 3.8
 * Added PyPy 3.11, dropped PyPy 3.9
+* Added Python 3.14 and 3.15 and the missing 3.13 classifier
 * The ``authenticated_relayer`` example now stores a per-user salt and uses it
   during verification, so authentication can succeed. The user database gained a
   ``salt`` column, so re-run ``make_user_db.py`` if you already have one.
