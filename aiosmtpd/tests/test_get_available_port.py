@@ -1,4 +1,4 @@
-# Copyright 2014-2021 The aiosmtpd Developers
+# Copyright 2014-2026 The aiosmtpd Developers
 # SPDX-License-Identifier: Apache-2.0
 
 """Test the get_available_port() helper of the test suite."""
