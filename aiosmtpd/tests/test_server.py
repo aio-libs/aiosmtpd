@@ -43,7 +43,7 @@ class RandomPortController(Controller):
 
     def __init__(self, *args, **kwargs):
         assert "port" not in kwargs
-        port = get_available_port(kwargs.get("hostname"))
+        port = get_available_port(host=kwargs.get("hostname"))
         super().__init__(*args, port=port, **kwargs)
 
 

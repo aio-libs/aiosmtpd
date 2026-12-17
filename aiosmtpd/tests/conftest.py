@@ -5,6 +5,7 @@ import asyncio
 import inspect
 import socket
 import ssl
+import typing as _t
 import warnings
 from contextlib import ExitStack, suppress
 from functools import wraps
@@ -55,6 +56,10 @@ class HostPort(NamedTuple):
 RT = TypeVar("RT")  # "ReturnType"
 
 
+class NoAvailablePortError(OSError, LookupError):
+    """No TCP port can be bound on every address of a host."""
+
+
 # endregion
 
 
@@ -75,7 +80,7 @@ class Global:
 AUTOSTOP_DELAY = 1.5
 
 
-def get_available_port(host: Optional[str] = None) -> int:
+def get_available_port(*, host: _t.Union[str, None] = None) -> int:
     """
     Return a TCP port that the OS reports as free on every address of *host*.
 
@@ -91,31 +96,34 @@ def get_available_port(host: Optional[str] = None) -> int:
             host or None, 0, type=socket.SOCK_STREAM, flags=socket.AI_PASSIVE
         )
     )
-    error: Optional[OSError] = None
+    error: _t.Union[OSError, None] = None
     for _ in range(10):
         port = 0
         with ExitStack() as stack:
-            try:
-                for family, type_, proto, _, sockaddr in addrinfos:
-                    try:
-                        sock = socket.socket(family, type_, proto)
-                    except OSError:
-                        # Like asyncio's create_server(), skip a family the kernel
-                        # can't open, such as IPv6 on a host without it.
-                        continue
-                    stack.enter_context(sock)
-                    if family == socket.AF_INET6:
-                        # As asyncio's create_server() does
-                        sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+            for family, type_, proto, _, sockaddr in addrinfos:
+                try:
+                    sock = socket.socket(family, type_, proto)
+                except OSError:
+                    # Like asyncio's create_server(), skip a family the kernel
+                    # can't open, such as IPv6 on a host without it.
+                    continue
+                stack.enter_context(sock)
+                if family == socket.AF_INET6:
+                    # As asyncio's create_server() does
+                    sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+                try:
                     sock.bind((sockaddr[0], port, *sockaddr[2:]))
-                    port = sock.getsockname()[1]
-            except OSError as exc:
-                error = exc
-                continue
-            if not port:
-                raise RuntimeError(f"Cannot open a socket on any address of {host!r}")
-            return port
-    raise RuntimeError(
+                except OSError as os_err:
+                    error = os_err
+                    break
+                port = sock.getsockname()[1]
+            else:
+                if not port:
+                    raise NoAvailablePortError(
+                        f"Cannot open a socket on any address of {host!r}"
+                    )
+                return port
+    raise NoAvailablePortError(
         f"Cannot find a port that is free on every address of {host!r}"
     ) from error
 
@@ -196,7 +204,7 @@ def get_controller(request: pytest.FixtureRequest) -> Callable[..., Controller]:
             server_kwargs["port"] = (
                 ip_port.port
                 if has_host_port
-                else get_available_port(server_kwargs["hostname"])
+                else get_available_port(host=server_kwargs["hostname"])
             )
         return class_(
             handler,

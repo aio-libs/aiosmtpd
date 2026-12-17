@@ -192,7 +192,7 @@ class TestMain:
 @pytest.mark.skipif(sys.platform == "darwin", reason="No idea why these are failing")
 class TestMainByWatcher:
     def test_tls(self, temp_event_loop, tls_cert_pem_path, tls_key_pem_path):
-        port = get_available_port("localhost")
+        port = get_available_port(host="localhost")
         with watcher_process(watch_for_tls, port) as retq:
             temp_event_loop.call_later(AUTOSTOP_DELAY, temp_event_loop.stop)
             main_n(
@@ -209,7 +209,7 @@ class TestMainByWatcher:
         assert require_tls is True
 
     def test_tls_noreq(self, temp_event_loop, tls_cert_pem_path, tls_key_pem_path):
-        port = get_available_port("localhost")
+        port = get_available_port(host="localhost")
         with watcher_process(watch_for_tls, port) as retq:
             temp_event_loop.call_later(AUTOSTOP_DELAY, temp_event_loop.stop)
             main_n(
@@ -227,7 +227,7 @@ class TestMainByWatcher:
         assert require_tls is False
 
     def test_smtps(self, temp_event_loop, tls_cert_pem_path, tls_key_pem_path):
-        port = get_available_port("localhost")
+        port = get_available_port(host="localhost")
         with watcher_process(watch_for_smtps, port) as retq:
             temp_event_loop.call_later(AUTOSTOP_DELAY, temp_event_loop.stop)
             main_n(

@@ -68,23 +68,25 @@ class TestGetAvailablePort:
     def test_retries_port_taken_on_other_address(self, fake_os):
         # The first port is free on one address but taken on the other
         fake_os.taken = {40000}
-        assert conftest.get_available_port("localhost") == 40001
+        assert conftest.get_available_port(host="localhost") == 40001
         assert len(fake_os.sockets) == 4
         assert all(sock.closed for sock in fake_os.sockets)
 
     def test_skips_unsupported_family(self, fake_os):
         fake_os.unsupported = {socket.AF_INET6}
-        assert conftest.get_available_port("localhost") == 40000
+        assert conftest.get_available_port(host="localhost") == 40000
         assert [sock.family for sock in fake_os.sockets] == [socket.AF_INET]
         assert all(sock.closed for sock in fake_os.sockets)
 
     def test_no_usable_family(self, fake_os):
         fake_os.unsupported = {socket.AF_INET, socket.AF_INET6}
-        with pytest.raises(RuntimeError, match="Cannot open a socket"):
-            conftest.get_available_port("localhost")
+        with pytest.raises(conftest.NoAvailablePortError, match="Cannot open a socket"):
+            conftest.get_available_port(host="localhost")
 
     def test_gives_up(self, fake_os):
         fake_os.taken = set(range(40000, 40020))
-        with pytest.raises(RuntimeError, match="free on every address") as exc:
-            conftest.get_available_port("localhost")
+        with pytest.raises(
+            conftest.NoAvailablePortError, match="free on every address"
+        ) as exc:
+            conftest.get_available_port(host="localhost")
         assert isinstance(exc.value.__cause__, OSError)

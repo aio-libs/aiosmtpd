@@ -111,7 +111,7 @@ in alphabetical order:
 Helpers
 -------
 
-.. function:: get_available_port(host=None)
+.. function:: get_available_port(*, host=None)
 
    Return a TCP port that is free on every address *host* resolves to.
    *host* defaults to what :class:`~aiosmtpd.controller.Controller` binds when it
