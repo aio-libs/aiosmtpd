@@ -17,6 +17,7 @@ Fixed/Improved
   during verification, so authentication can succeed. The user database gained a
   ``salt`` column, so re-run ``make_user_db.py`` if you already have one.
   (Closes #475)
+* The DATA loop no longer buffers every fragment of an unterminated line once the size or line limit is exceeded. (Closes #661)
 
 
 1.4.6 (2024-05-18)
