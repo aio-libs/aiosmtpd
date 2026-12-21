@@ -21,7 +21,7 @@ from aiosmtpd.handlers import Debugging
 from aiosmtpd.main import main, parseargs
 from aiosmtpd.testing.helpers import catchup_delay
 from aiosmtpd.testing.statuscodes import SMTP_STATUS_CODES as S
-from aiosmtpd.tests.conftest import AUTOSTOP_DELAY
+from aiosmtpd.tests.conftest import AUTOSTOP_DELAY, get_available_port
 
 try:
     import pwd
@@ -79,7 +79,7 @@ def setuid(mocker: MockFixture):
 # region ##### Helper Funcs ###########################################################
 
 
-def watch_for_tls(ready_flag: MP_Event, retq: MP.Queue):
+def watch_for_tls(ready_flag: MP_Event, retq: MP.Queue, port: int):
     has_tls = False
     req_tls = False
     ready_flag.set()
@@ -87,7 +87,7 @@ def watch_for_tls(ready_flag: MP_Event, retq: MP.Queue):
     delay = AUTOSTOP_DELAY * 4
     while (time.monotonic() - start) <= delay:
         try:
-            with SMTPClient("localhost", 8025, timeout=0.1) as client:
+            with SMTPClient("localhost", port, timeout=0.1) as client:
                 resp = client.docmd("HELP", "HELO")
                 if resp == S.S530_STARTTLS_FIRST:
                     req_tls = True
@@ -101,14 +101,14 @@ def watch_for_tls(ready_flag: MP_Event, retq: MP.Queue):
     retq.put(req_tls)
 
 
-def watch_for_smtps(ready_flag: MP_Event, retq: MP.Queue):
+def watch_for_smtps(ready_flag: MP_Event, retq: MP.Queue, port: int):
     has_smtps = False
     ready_flag.set()
     start = time.monotonic()
     delay = AUTOSTOP_DELAY * 1.5
     while (time.monotonic() - start) <= delay:
         try:
-            with SMTP_SSL("localhost", 8025, timeout=0.1) as client:
+            with SMTP_SSL("localhost", port, timeout=0.1) as client:
                 client.ehlo("exemple.org")
                 has_smtps = True
                 break
@@ -122,10 +122,10 @@ def main_n(*args):
 
 
 @contextmanager
-def watcher_process(func):
+def watcher_process(func, port: int):
     redy = MP.Event()
     retq = MP.Queue()
-    proc = MP.Process(target=func, args=(redy, retq))
+    proc = MP.Process(target=func, args=(redy, retq, port))
     proc.start()
     redy.wait()
     yield retq
@@ -139,13 +139,13 @@ def watcher_process(func):
 class TestMain:
     def test_setuid(self, nobody_uid, mocker):
         mock = mocker.patch("os.setuid")
-        main(args=())
+        main(args=("--listen=:0",))
         mock.assert_called_with(nobody_uid)
 
     def test_setuid_permission_error(self, nobody_uid, mocker, capsys):
         mock = mocker.patch("os.setuid", side_effect=PermissionError)
         with pytest.raises(SystemExit) as excinfo:
-            main(args=())
+            main(args=("--listen=:0",))
         assert excinfo.value.code == 1
         mock.assert_called_with(nobody_uid)
         assert (
@@ -156,35 +156,35 @@ class TestMain:
     def test_setuid_no_pwd_module(self, nobody_uid, mocker, capsys):
         mocker.patch("aiosmtpd.main.pwd", None)
         with pytest.raises(SystemExit) as excinfo:
-            main(args=())
+            main(args=("--listen=:0",))
         assert excinfo.value.code == 1
         assert capsys.readouterr().err == 'Cannot import module "pwd"; try running with -n option.\n'
 
     def test_n(self, setuid):
         with pytest.raises(RuntimeError):
-            main_n()
+            main_n("--listen=:0")
 
     def test_nosetuid(self, setuid):
         with pytest.raises(RuntimeError):
-            main(("--nosetuid",))
+            main(("--nosetuid", "--listen=:0"))
 
     def test_debug_0(self):
         # For this test, the test runner likely has already set the log level
         # so it may not be logging.ERROR.
         default_level = MAIL_LOG.getEffectiveLevel()
-        main_n()
+        main_n("--listen=:0")
         assert MAIL_LOG.getEffectiveLevel() == default_level
 
     def test_debug_1(self):
-        main_n("-d")
+        main_n("-d", "--listen=:0")
         assert MAIL_LOG.getEffectiveLevel() == logging.INFO
 
     def test_debug_2(self):
-        main_n("-dd")
+        main_n("-dd", "--listen=:0")
         assert MAIL_LOG.getEffectiveLevel() == logging.DEBUG
 
     def test_debug_3(self):
-        main_n("-ddd")
+        main_n("-ddd", "--listen=:0")
         assert MAIL_LOG.getEffectiveLevel() == logging.DEBUG
         assert asyncio.get_event_loop().get_debug()
 
@@ -192,9 +192,16 @@ class TestMain:
 @pytest.mark.skipif(sys.platform == "darwin", reason="No idea why these are failing")
 class TestMainByWatcher:
     def test_tls(self, temp_event_loop, tls_cert_pem_path, tls_key_pem_path):
-        with watcher_process(watch_for_tls) as retq:
+        port = get_available_port(host="localhost")
+        with watcher_process(watch_for_tls, port) as retq:
             temp_event_loop.call_later(AUTOSTOP_DELAY, temp_event_loop.stop)
-            main_n("--tlscert", tls_cert_pem_path, "--tlskey", tls_key_pem_path)
+            main_n(
+                "--tlscert",
+                tls_cert_pem_path,
+                "--tlskey",
+                tls_key_pem_path,
+                f"--listen=:{port}",
+            )
             catchup_delay()
         has_starttls = retq.get()
         assert has_starttls is True
@@ -202,7 +209,8 @@ class TestMainByWatcher:
         assert require_tls is True
 
     def test_tls_noreq(self, temp_event_loop, tls_cert_pem_path, tls_key_pem_path):
-        with watcher_process(watch_for_tls) as retq:
+        port = get_available_port(host="localhost")
+        with watcher_process(watch_for_tls, port) as retq:
             temp_event_loop.call_later(AUTOSTOP_DELAY, temp_event_loop.stop)
             main_n(
                 "--tlscert",
@@ -210,6 +218,7 @@ class TestMainByWatcher:
                 "--tlskey",
                 tls_key_pem_path,
                 "--no-requiretls",
+                f"--listen=:{port}",
             )
             catchup_delay()
         has_starttls = retq.get()
@@ -218,9 +227,16 @@ class TestMainByWatcher:
         assert require_tls is False
 
     def test_smtps(self, temp_event_loop, tls_cert_pem_path, tls_key_pem_path):
-        with watcher_process(watch_for_smtps) as retq:
+        port = get_available_port(host="localhost")
+        with watcher_process(watch_for_smtps, port) as retq:
             temp_event_loop.call_later(AUTOSTOP_DELAY, temp_event_loop.stop)
-            main_n("--smtpscert", tls_cert_pem_path, "--smtpskey", tls_key_pem_path)
+            main_n(
+                "--smtpscert",
+                tls_cert_pem_path,
+                "--smtpskey",
+                tls_key_pem_path,
+                f"--listen=:{port}",
+            )
             catchup_delay()
         has_smtps = retq.get()
         assert has_smtps is True
@@ -355,7 +371,7 @@ class TestSigint:
 
         temp_event_loop.call_later(1.0, interrupt)
         try:
-            main_n()
+            main_n("--listen=:0")
         except Exception:
             pytest.fail("main() should've closed cleanly without exceptions!")
         else:

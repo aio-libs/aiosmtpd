@@ -35,10 +35,19 @@ from aiosmtpd.handlers import Sink
 from aiosmtpd.smtp import SMTP as Server
 from aiosmtpd.testing.helpers import catchup_delay
 
-from .conftest import Global, AUTOSTOP_DELAY
+from .conftest import Global, AUTOSTOP_DELAY, get_available_port
 
 
-class SlowStartController(Controller):
+class RandomPortController(Controller):
+    """A Controller on a free port, so tests don't compete for the default one."""
+
+    def __init__(self, *args, **kwargs):
+        assert "port" not in kwargs
+        port = get_available_port(host=kwargs.get("hostname"))
+        super().__init__(*args, port=port, **kwargs)
+
+
+class SlowStartController(RandomPortController):
     def __init__(self, *args, **kwargs):
         kwargs.setdefault("ready_timeout", 0.5)
         super().__init__(*args, **kwargs)
@@ -48,7 +57,7 @@ class SlowStartController(Controller):
         super()._run(ready_event)
 
 
-class SlowFactoryController(Controller):
+class SlowFactoryController(RandomPortController):
     def __init__(self, *args, **kwargs):
         kwargs.setdefault("ready_timeout", 0.5)
         super().__init__(*args, **kwargs)
@@ -202,7 +211,7 @@ class TestController:
             cont.stop()
 
     def test_reuse_loop(self, temp_event_loop):
-        cont = Controller(Sink(), loop=temp_event_loop)
+        cont = RandomPortController(Sink(), loop=temp_event_loop)
         assert cont.loop is temp_event_loop
         try:
             cont.start()
@@ -242,7 +251,7 @@ class TestController:
             contr1.stop()
 
     def test_server_attribute(self):
-        controller = Controller(Sink())
+        controller = RandomPortController(Sink())
         assert controller.server is None
         try:
             controller.start()
@@ -292,14 +301,14 @@ class TestController:
 
     def test_hostname_empty(self):
         # WARNING: This test _always_ succeeds in Windows.
-        cont = Controller(Sink(), hostname="")
+        cont = RandomPortController(Sink(), hostname="")
         try:
             cont.start()
         finally:
             cont.stop()
 
     def test_hostname_none(self):
-        cont = Controller(Sink())
+        cont = RandomPortController(Sink())
         try:
             cont.start()
         finally:
@@ -310,7 +319,7 @@ class TestController:
             "aiosmtpd.controller.create_connection",
             side_effect=RuntimeError("MockError"),
         )
-        cont = Controller(Sink(), hostname="")
+        cont = RandomPortController(Sink(), hostname="")
         try:
             with pytest.raises(RuntimeError, match="MockError"):
                 cont.start()
@@ -468,7 +477,9 @@ class TestUnthreaded:
         Verify behavior when the loop is stopped before controller is stopped
         """
         autostop_loop.set_debug(True)
-        cont = UnthreadedController(Sink(), loop=autostop_loop)
+        cont = UnthreadedController(
+            Sink(), loop=autostop_loop, port=get_available_port()
+        )
         cont.begin()
         # Make sure event loop is not running (will be started in thread)
         assert autostop_loop.is_running() is False
@@ -505,7 +516,9 @@ class TestUnthreaded:
         """
         Verify behavior when the controller is stopped before loop is stopped
         """
-        cont = UnthreadedController(Sink(), loop=temp_event_loop)
+        cont = UnthreadedController(
+            Sink(), loop=temp_event_loop, port=get_available_port()
+        )
         cont.begin()
         # Make sure event loop is not running (will be started in thread)
         assert temp_event_loop.is_running() is False
@@ -545,7 +558,7 @@ class TestUnthreaded:
 @pytest.mark.filterwarnings("ignore::pytest.PytestUnraisableExceptionWarning")
 class TestFactory:
     def test_normal_situation(self):
-        cont = Controller(Sink())
+        cont = RandomPortController(Sink())
         try:
             cont.start()
             catchup_delay()
@@ -556,7 +569,7 @@ class TestFactory:
 
     def test_unknown_args_direct(self, silence_event_loop_closed: bool):
         unknown = "this_is_an_unknown_kwarg"
-        cont = Controller(Sink(), ready_timeout=0.3, **{unknown: True})
+        cont = RandomPortController(Sink(), ready_timeout=0.3, **{unknown: True})
         expectedre = r"__init__.. got an unexpected keyword argument '" + unknown + r"'"
         try:
             with pytest.raises(TypeError, match=expectedre):
@@ -571,7 +584,9 @@ class TestFactory:
     )
     def test_unknown_args_inkwargs(self, silence_event_loop_closed: bool):
         unknown = "this_is_an_unknown_kwarg"
-        cont = Controller(Sink(), ready_timeout=0.3, server_kwargs={unknown: True})
+        cont = RandomPortController(
+            Sink(), ready_timeout=0.3, server_kwargs={unknown: True}
+        )
         expectedre = r"__init__.. got an unexpected keyword argument '" + unknown + r"'"
         try:
             with pytest.raises(TypeError, match=expectedre):
@@ -584,7 +599,7 @@ class TestFactory:
         # Hypothetical situation where factory() did not raise an Exception
         # but returned None instead
         mocker.patch("aiosmtpd.controller.SMTP", return_value=None)
-        cont = Controller(Sink(), ready_timeout=0.3)
+        cont = RandomPortController(Sink(), ready_timeout=0.3)
         expectedre = r"factory\(\) returned None"
         try:
             with pytest.raises(RuntimeError, match=expectedre):
@@ -598,7 +613,7 @@ class TestFactory:
     ):
         # Hypothetical situation where factory() failed but no
         # Exception was generated.
-        cont = Controller(Sink())
+        cont = RandomPortController(Sink())
 
         def hijacker(*args, **kwargs):
             cont._thread_exception = None

@@ -26,7 +26,7 @@ from typing import cast, Any, Callable, Generator, List, Tuple, Union
 import pytest
 from pytest_mock import MockFixture
 
-from .conftest import Global, controller_data, handler_data
+from .conftest import Global, controller_data, get_available_port, handler_data
 from aiosmtpd.controller import Controller
 from aiosmtpd.handlers import Sink
 from aiosmtpd.smtp import (
@@ -386,7 +386,7 @@ def decoding_authnotls_controller(
 @pytest.fixture
 def error_controller(get_handler: Callable) -> Generator[ErrorController, None, None]:
     handler = get_handler()
-    controller = ErrorController(handler)
+    controller = ErrorController(handler, port=get_available_port())
     controller.start()
     Global.set_addr_from(controller)
     #
