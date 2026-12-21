@@ -175,7 +175,7 @@ class TestStartTLS:
         client.ehlo("example.com")
         code, response = client.docmd("STARTTLS")
         tls_controller.stop()
-        with pytest.raises(SMTPServerDisconnected):
+        with pytest.raises(SMTPServerDisconnected, match=r"unexpectedly closed"):
             client.quit()
 
     def test_tls_bad_syntax(self, client):
@@ -240,7 +240,7 @@ class TestTLSEnding:
         try:
             client.ehlo("example.com")
             code, response = client.docmd("STARTTLS")
-            with pytest.raises(SMTPServerDisconnected):
+            with pytest.raises(SMTPServerDisconnected, match=r"unexpectedly closed"):
                 client.docmd("SOMEFAILINGHANDSHAKE")
             catchup_delay()
             assert isinstance(handler.error, TLSSetupException)

@@ -328,7 +328,7 @@ class TestProxyTLV:
 
     def test_unknowntype_strict(self):
         test_data = b"\xFF\x00\x04yeah"
-        with pytest.raises(UnknownTypeTLV):
+        with pytest.raises(UnknownTypeTLV, match=r"^'xFF'$"):
             _ = ProxyTLV.parse(test_data, strict=True)
 
     def test_malformed_ssl_partialok(self):
@@ -345,7 +345,7 @@ class TestProxyTLV:
         test_data = (
             b"\x20\x00\x0D\x01\x02\x03\x04\x05\x21\x00\x07version\x22\x00\x09trunc"
         )
-        with pytest.raises(MalformedTLV):
+        with pytest.raises(MalformedTLV, match=r"^TLV 0x21 is malformed!$"):
             _ = ProxyTLV.parse(test_data, partial_ok=False)
 
     def test_eq(self):
@@ -1086,7 +1086,7 @@ class TestHandlerAcceptReject:
             expect = does_not_raise()
         else:
             oper = operator.eq
-            expect = pytest.raises(SMTPServerDisconnected)
+            expect = pytest.raises(SMTPServerDisconnected, match=r"unexpectedly closed")
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
             sock.connect(Global.SrvAddr)
             sock.sendall(handshake)

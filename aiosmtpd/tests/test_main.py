@@ -67,11 +67,14 @@ def nobody_uid() -> Generator[int, None, None]:
 
 @pytest.fixture
 def setuid(mocker: MockFixture):
+    """Fail os.setuid(), and stop main() right after the step that calls it."""
     if not HAS_SETUID:
         pytest.skip("setuid is unavailable")
     mocker.patch("aiosmtpd.main.pwd", None)
     mocker.patch("os.setuid", side_effect=PermissionError)
-    mocker.patch("aiosmtpd.main.partial", side_effect=RuntimeError)
+    mocker.patch(
+        "aiosmtpd.main.partial", side_effect=RuntimeError("setuid was skipped")
+    )
 
 
 # endregion
@@ -161,11 +164,11 @@ class TestMain:
         assert capsys.readouterr().err == 'Cannot import module "pwd"; try running with -n option.\n'
 
     def test_n(self, setuid):
-        with pytest.raises(RuntimeError):
+        with pytest.raises(RuntimeError, match=r"^setuid was skipped$"):
             main_n()
 
     def test_nosetuid(self, setuid):
-        with pytest.raises(RuntimeError):
+        with pytest.raises(RuntimeError, match=r"^setuid was skipped$"):
             main(("--nosetuid",))
 
     def test_debug_0(self):
@@ -257,7 +260,7 @@ class TestParseArgs:
         assert isinstance(args.handler, NullHandler)
 
     def test_handler_from_cli_exception(self):
-        with pytest.raises(TypeError):
+        with pytest.raises(TypeError, match=r"takes 2 positional arguments but 3 were"):
             parseargs(("-c", "aiosmtpd.tests.test_main.FromCliHandler", "FOO", "BAR"))
 
     def test_handler_no_from_cli_exception(self, capsys):

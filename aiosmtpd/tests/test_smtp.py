@@ -1037,11 +1037,11 @@ class TestAuthMechanisms(_CommonMethods):
         auth_meth = getattr(client, "auth_" + mechanism)
         if (mechanism, init_resp) == ("login", False) and (
             (3, 9, 0) < sys.version_info < (3, 9, 4)
-        ):
+        ):  # pragma: no cover
             # The bug with SMTP.auth_login was fixed in Python 3.10 and backported
             # to 3.9.4
             # See https://github.com/python/cpython/pull/24118 for the fixes.:
-            with pytest.raises(SMTPAuthenticationError):
+            with pytest.raises(SMTPAuthenticationError, match=r"^\(334, "):
                 client.auth(mechanism, auth_meth, initial_response_ok=init_resp)
             client.docmd("*")
             pytest.xfail(reason="smtplib.SMTP.auth_login is buggy (bpo-27820)")
@@ -1550,15 +1550,14 @@ class TestSMTPWithController(_CommonMethods):
         with SMTPClient(*Global.SrvAddr) as client2:
             code, mesg = client2.ehlo("example.com")
             assert code == 250
-            with pytest.raises(SMTPServerDisconnected) as exc:
-                mail = CRLF.join(["Test", ".", "mail"])
+            mail = CRLF.join(["Test", ".", "mail"])
+            with pytest.raises(SMTPServerDisconnected, match=r"unexpectedly closed"):
                 client2.sendmail("anne@example.com", ["bart@example.com"], mail)
-            assert isinstance(exc.value, SMTPServerDisconnected)
             assert error_controller.handler.error is None
             # At this point connection should be down
-            with pytest.raises(SMTPServerDisconnected) as exc:
+            expectre = r"^please run connect\(\) first$"
+            with pytest.raises(SMTPServerDisconnected, match=expectre):
                 client2.mail("alice@example.com")
-            assert str(exc.value) == "please run connect() first"
         # client1 shouldn't be affected.
         resp = client1.mail("alice@example.com")
         assert resp == S.S250_OK
@@ -1738,7 +1737,7 @@ class TestClientCrash(_CommonMethods):
             # completes, i.e. before the .\r\n
             client.send(b"From: <anne@example.com>")
             reset_connection(client)
-            with pytest.raises(SMTPServerDisconnected):
+            with pytest.raises(SMTPServerDisconnected, match=r"please run connect"):
                 client.noop()
             catchup_delay()
             # Apparently within that delay, ._writer.close() invoked several times
@@ -1758,7 +1757,7 @@ class TestClientCrash(_CommonMethods):
         # completes, i.e. before the \r\n
         client.send("MAIL FROM: <anne")
         reset_connection(client)
-        with pytest.raises(SMTPServerDisconnected):
+        with pytest.raises(SMTPServerDisconnected, match=r"please run connect"):
             client.noop()
         catchup_delay()
         # Should be called at least once. (In practice, almost certainly just once.)
@@ -1902,7 +1901,7 @@ class TestSleepingHandler(_CommonMethods):
         #
         client.send("HELO example.com\r\n")
         client.sock.shutdown(socket.SHUT_WR)
-        with pytest.raises(SMTPServerDisconnected):
+        with pytest.raises(SMTPServerDisconnected, match=r"unexpectedly closed"):
             client.getreply()
 
 
@@ -1912,7 +1911,7 @@ class TestTimeout(_CommonMethods):
         # This one is rapid, it must succeed
         self._ehlo(client)
         time.sleep(0.1 + TimeoutController.Delay)
-        with pytest.raises(SMTPServerDisconnected):
+        with pytest.raises(SMTPServerDisconnected, match=r"unexpectedly closed"):
             client.mail("anne@example.com")
 
 
@@ -1975,20 +1974,20 @@ class TestLimits(_CommonMethods):
         for _ in range(0, nums):
             assert func(*args) == expected
         assert func(*args) == S.S421_TOO_MANY(cmd.upper().encode())
-        with pytest.raises(SMTPServerDisconnected):
+        with pytest.raises(SMTPServerDisconnected, match=r"unexpectedly closed"):
             client.noop()
 
     def test_limit_wrong_type(self):
-        with pytest.raises(TypeError) as exc:
+        expectre = r"^command_call_limit must be int or Dict\[str, int\]$"
+        with pytest.raises(TypeError, match=expectre):
             # noinspection PyTypeChecker
             _ = Server(Sink(), command_call_limit="invalid")
-        assert exc.value.args[0] == "command_call_limit must be int or Dict[str, int]"
 
     def test_limit_wrong_value_type(self):
-        with pytest.raises(TypeError) as exc:
+        expectre = r"^All command_call_limit values must be int$"
+        with pytest.raises(TypeError, match=expectre):
             # noinspection PyTypeChecker
             _ = Server(Sink(), command_call_limit={"NOOP": "invalid"})
-        assert exc.value.args[0] == "All command_call_limit values must be int"
 
     @controller_data(command_call_limit=15)
     def test_all_limit_15(self, plain_controller, client):
@@ -2046,7 +2045,7 @@ class TestLimits(_CommonMethods):
             cmd = f"BOGUS{i}"
             assert client.docmd(cmd) == S.S500_CMD_UNRECOG(cmd.encode())
         assert client.docmd("LASTBOGUS") == S.S502_TOO_MANY_UNRECOG
-        with pytest.raises(SMTPServerDisconnected):
+        with pytest.raises(SMTPServerDisconnected, match=r"unexpectedly closed"):
             client.noop()
 
 

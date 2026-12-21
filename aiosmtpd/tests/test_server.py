@@ -487,7 +487,7 @@ class TestUnthreaded:
         # At this point, the loop _has_ stopped, but the task is still listening,
         # so rather than socket.timeout, we'll get a refusal instead, thus causing
         # SMTPServerDisconnected
-        with pytest.raises(SMTPServerDisconnected):
+        with pytest.raises(SMTPServerDisconnected, match=r"unexpectedly closed"):
             SMTPClient(cont.hostname, cont.port, timeout=0.1)
         cont.end()
         catchup_delay()
