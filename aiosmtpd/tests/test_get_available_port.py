@@ -47,13 +47,14 @@ class _FakeSocket:
 
 
 class TestGetAvailablePort:
-    ADDRINFOS = [
+    ADDRINFOS = (
         (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("::1", 0, 0, 0)),
         (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 0)),
-    ]
+    )
 
     @pytest.fixture
     def fake_os(self, mocker):
+        """Replace the helper's sockets with fakes, and return the state they use."""
         os_state = SimpleNamespace(
             next_port=40000, taken=set(), unsupported=set(), sockets=[]
         )
@@ -66,27 +67,30 @@ class TestGetAvailablePort:
         return os_state
 
     def test_retries_port_taken_on_other_address(self, fake_os):
-        # The first port is free on one address but taken on the other
+        """A port free on one address but taken on the other is not returned."""
         fake_os.taken = {40000}
         assert conftest.get_available_port(host="localhost") == 40001
         assert len(fake_os.sockets) == 4
         assert all(sock.closed for sock in fake_os.sockets)
 
     def test_skips_unsupported_family(self, fake_os):
+        """An address family the kernel can't open is ignored."""
         fake_os.unsupported = {socket.AF_INET6}
         assert conftest.get_available_port(host="localhost") == 40000
         assert [sock.family for sock in fake_os.sockets] == [socket.AF_INET]
         assert all(sock.closed for sock in fake_os.sockets)
 
     def test_no_usable_family(self, fake_os):
+        """It fails when no address family can be opened."""
         fake_os.unsupported = {socket.AF_INET, socket.AF_INET6}
-        with pytest.raises(conftest.NoAvailablePortError, match="Cannot open a socket"):
+        with pytest.raises(conftest.NoAvailablePortError, match=r"Cannot open a socket"):
             conftest.get_available_port(host="localhost")
 
     def test_gives_up(self, fake_os):
+        """It stops retrying, and chains the last bind error."""
         fake_os.taken = set(range(40000, 40020))
         with pytest.raises(
-            conftest.NoAvailablePortError, match="free on every address"
+            conftest.NoAvailablePortError, match=r"free on every address"
         ) as exc:
             conftest.get_available_port(host="localhost")
         assert isinstance(exc.value.__cause__, OSError)
