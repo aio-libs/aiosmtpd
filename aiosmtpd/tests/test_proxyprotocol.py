@@ -339,6 +339,16 @@ class TestProxyTLV:
             rslt, _ = ProxyTLV.parse(test_data, partial_ok=True)
             assert "SSL" not in rslt
 
+    def test_ssl_min_payload(self):
+        # A 5-byte SSL payload is the shortest valid one: client(1) +
+        # verify(4), with no sub-TLVs following.
+        test_data = b"\x20\x00\x05\x01\x00\x00\x00\x05"
+        rslt: Dict[str, Any]
+        rslt, _ = ProxyTLV.parse(test_data)
+        assert rslt["SSL"] is True
+        assert rslt["SSL_CLIENT"] == 1
+        assert rslt["SSL_VERIFY"] == 5
+
     def test_malformed_ssl_partialok(self):
         test_data = (
             b"\x20\x00\x17\x01\x02\x03\x04\x05\x21\x00\x07version\x22\x00\x09trunc"
