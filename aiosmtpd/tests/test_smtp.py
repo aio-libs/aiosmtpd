@@ -1496,7 +1496,7 @@ class TestSMTPWithController(_CommonMethods):
     ):
         # Once DATA is over the size limit, bytes of a never-terminated line
         # must not accumulate in memory.
-        import tracemalloc
+        tracemalloc = pytest.importorskip("tracemalloc")
 
         self._helo(client)
         client.send(b"MAIL FROM:<anne@example.com>\r\n")
@@ -1518,6 +1518,36 @@ class TestSMTPWithController(_CommonMethods):
         finally:
             tracemalloc.stop()
         assert peak - base < 1_000_000
+
+    @controller_data(data_size_limit=100)
+    def test_unterminated_line_ending_in_dot_after_limit(
+        self, plain_controller, client
+    ):
+        # A dot that only closes an oversized line is not the end of DATA;
+        # the server must keep reading until a later lone-dot line.
+        self._helo(client)
+        client.send(b"MAIL FROM:<anne@example.com>\r\n")
+        assert client.getreply() == S.S250_OK
+        client.send(b"RCPT TO:<bart@example.com>\r\n")
+        assert client.getreply() == S.S250_OK
+        client.send(b"DATA\r\n")
+        assert client.getreply()[0] == 354
+        chunk = b"x" * 1000
+        for _ in range(100):
+            client.sock.sendall(chunk)
+        time.sleep(0.2)
+        # Push the buffer past the stream limit with a block ending in a dot.
+        # The server drains all but the last byte, so when CRLF arrives it
+        # reads exactly b".\r\n" while the long line is still open.
+        client.sock.sendall(b"x" * 1001 + b".")
+        time.sleep(0.2)
+        client.sock.sendall(b"\r\n")
+        client.sock.sendall(b".\r\n")
+        assert client.getreply() == S.S500_DATALINE_TOO_LONG
+        # Had the first dot ended DATA, the second one would have been
+        # parsed as a command and NOOP would get that error reply instead.
+        client.send(b"NOOP\r\n")
+        assert client.getreply() == S.S250_OK
 
     @handler_data(class_=ReceivingHandler)
     def test_dots_escaped(self, decoding_authnotls_controller, client):
