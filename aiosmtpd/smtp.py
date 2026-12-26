@@ -1469,6 +1469,11 @@ class SMTP(asyncio.StreamReaderProtocol):
                 # Discard data immediately to prevent memory pressure
                 data *= 0
             line_fragments.append(line)
+            if state != _DataState.NOMINAL and not line.endswith(b'\r\n'):
+                # The content is discarded anyway; only remember that a line
+                # is in progress (for the lone-dot check) instead of buffering
+                # every fragment of an unterminated line.
+                line_fragments[:] = [b'']
             if line.endswith(b'\r\n'):
                 # Record data only if state is "NOMINAL"
                 if state == _DataState.NOMINAL:
