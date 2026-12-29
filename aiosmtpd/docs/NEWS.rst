@@ -17,6 +17,7 @@ Fixed/Improved
   during verification, so authentication can succeed. The user database gained a
   ``salt`` column, so re-run ``make_user_db.py`` if you already have one.
   (Closes #475)
+* ``LMTP`` now accepts ``LHLO`` before ``STARTTLS`` when ``require_starttls=True``
 
 
 1.4.6 (2024-05-18)
