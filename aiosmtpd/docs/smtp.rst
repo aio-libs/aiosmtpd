@@ -236,7 +236,7 @@ aiosmtpd.smtp
       then client must send ``STARTTLS`` before "restricted" ESMTP commands can be issued.
 
       "Restricted" ESMTP commands are all commands not in the set
-      ``{"NOOP", "EHLO", "STARTTLS", "QUIT"}``
+      ``{"NOOP", "EHLO", "LHLO", "STARTTLS", "QUIT"}``
 
    .. py:attribute:: timeout
       :type: Union[int, float]

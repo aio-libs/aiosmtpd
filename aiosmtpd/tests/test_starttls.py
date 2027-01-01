@@ -11,6 +11,7 @@ import pytest
 
 from aiosmtpd.controller import Controller
 from aiosmtpd.handlers import Sink
+from aiosmtpd.lmtp import LMTP
 from aiosmtpd.smtp import SMTP as Server
 from aiosmtpd.smtp import Envelope
 from aiosmtpd.smtp import Session as Sess_
@@ -85,6 +86,30 @@ def tls_req_controller(
     controller = get_controller(
         handler,
         decode_data=True,
+        require_starttls=True,
+        tls_context=ssl_context_server,
+    )
+    controller.start()
+    Global.set_addr_from(controller)
+    #
+    yield controller
+    #
+    controller.stop()
+
+
+class LMTPController(Controller):
+    def factory(self):
+        return LMTP(self.handler, **self.SMTP_kwargs)
+
+
+@pytest.fixture
+def lmtp_tls_req_controller(
+    get_handler, get_controller, ssl_context_server
+) -> Generator[Controller, None, None]:
+    handler = get_handler()
+    controller = get_controller(
+        handler,
+        class_=LMTPController,
         require_starttls=True,
         tls_context=ssl_context_server,
     )
@@ -332,6 +357,22 @@ class TestRequireTLS:
     def test_quit_okay(self, client):
         client.ehlo("example.com")
         assert client.docmd("QUIT") == S.S221_BYE
+
+
+@pytest.mark.usefixtures("lmtp_tls_req_controller")
+class TestLMTPRequireTLS:
+    def test_lhlo_okay(self, client):
+        # https://github.com/aio-libs/aiosmtpd/issues/124
+        code, mesg = client.docmd("LHLO", "example.com")
+        assert code == 250
+        assert b"STARTTLS" in mesg.splitlines()
+
+    @pytest.mark.parametrize(
+        "command", ["MAIL FROM:<sender@example.com>", "DATA", "HELP"]
+    )
+    def test_others_fail(self, client, command):
+        client.docmd("LHLO", "example.com")
+        assert client.docmd(command) == S.S530_STARTTLS_FIRST
 
 
 @pytest.mark.usefixtures("auth_req_tls_controller")
