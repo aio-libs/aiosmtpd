@@ -194,6 +194,8 @@ class ProxyTLV(dict):
                         raise UnknownTypeTLV(typ_name)
                 tlv_loc[typ_name] = offset + i
                 if typ_name == "SSL":
+                    if len(val) < 5:
+                        raise MalformedTLV(f"TLV 0x{typ:02X} is malformed!")
                     rslt["SSL_CLIENT"] = val[0]
                     rslt["SSL_VERIFY"] = int.from_bytes(val[1:5], "big")
                     try:
